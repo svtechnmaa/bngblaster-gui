@@ -159,7 +159,7 @@ jobs:
 
     - name: Login to GitHub Container Registry
       if: |
-        (github.event_name == 'push' || github.event_name == 'pull_request' || 
+        (github.event_name == 'push' || github.event_name == 'pull_request' ||
         steps.check_existing_image.outputs.is_image_tag_by_commit_id_existed == 'false') && 
         steps.check_commit_message.outputs.no_ci != 'true'
       uses: docker/login-action@v4
@@ -170,7 +170,7 @@ jobs:
     - name: Build services with Docker Compose
       id: build_services
       if: |
-        (github.event_name == 'push' || github.event_name == 'pull_request' || 
+        (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' ||
         steps.check_existing_image.outputs.is_image_tag_by_commit_id_existed == 'false') && 
         steps.check_commit_message.outputs.no_ci != 'true'
       run: |
