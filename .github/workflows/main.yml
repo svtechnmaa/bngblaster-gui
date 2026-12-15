@@ -39,6 +39,7 @@ jobs:
       is_latest_or_release_image: ${{ steps.check_existing_image.outputs.is_latest_or_release_image }}
       notification_required: ${{ steps.trivy_report.outputs.notification_required }}
       notification_artifact_name: ${{ steps.trivy_report.outputs.notification_artifact_name }}
+      trivy_issue_artifact: ${{ steps.trivy_report.outputs.trivy_issue_artifact }}
       commit_author_email: ${{ steps.get_commit_info.outputs.committer_email }}
       scan_bypassed: ${{ steps.trivy_status.outputs.scan_bypassed }}
     steps:
@@ -237,6 +238,9 @@ jobs:
       id: trivy_report
       if: always() && steps.check_commit_message.outputs.no_ci != 'true' && steps.check_commit_message.outputs.no_scan != 'true' && (steps.scan_backend_dockerfile.outcome != 'skipped' || steps.scan_frontend_dockerfile.outcome != 'skipped' || steps.scan_backend_image.outcome != 'skipped' || steps.scan_frontend_image.outcome != 'skipped')
       uses: svtechnmaa/.github/actions/trivy-report@main
+      env:
+        S3_ARTIFACT_ACCESS_KEY: ${{ secrets.S3_ARTIFACT_ACCESS_KEY }}
+        S3_ARTIFACT_SECRET_KEY: ${{ secrets.S3_ARTIFACT_SECRET_KEY }}
 
     - name: Wait for services to be healthy
       if: |
@@ -319,6 +323,41 @@ jobs:
         finding_count: ${{ steps.trivy_report.outputs.finding_count }}
         gate_failed: ${{ steps.trivy_report.outputs.gate_failed }}
 
+  trivy_issues:
+    name: Create Trivy issues
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.scan_bypassed == 'true' &&
+      needs.build.outputs.trivy_issue_artifact != '' }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: write
+    concurrency:
+      group: trivy-vulnerability-issues-${{ github.repository }}
+      queue: max
+    steps:
+      - name: Checkout scanned commit with history
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.COMMIT_FULL_ID }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Download Trivy issue data
+        uses: svtechnmaa/.github/actions/artifact_with_s3_fallback/download@main
+        with:
+          name: ${{ needs.build.outputs.trivy_issue_artifact }}
+          path: ${{ runner.temp }}/trivy-issues
+          s3-access-key: ${{ secrets.S3_ARTIFACT_ACCESS_KEY }}
+          s3-secret-key: ${{ secrets.S3_ARTIFACT_SECRET_KEY }}
+      - name: Create issues
+        uses: svtechnmaa/.github/actions/trivy-issues@main
+        with:
+          trivy_issue_data_file: ${{ runner.temp }}/trivy-issues/trivy-issue-data.json
+          write_job_summary: 'false'
+
   notify_trivy:
     name: Send Trivy report
     needs: build
@@ -329,6 +368,9 @@ jobs:
     steps:
     - name: Mail completed Trivy report
       uses: svtechnmaa/.github/actions/trivy-mail@main
+      env:
+        S3_ARTIFACT_ACCESS_KEY: ${{ secrets.S3_ARTIFACT_ACCESS_KEY }}
+        S3_ARTIFACT_SECRET_KEY: ${{ secrets.S3_ARTIFACT_SECRET_KEY }}
       with:
         notification_artifact_name: ${{ needs.build.outputs.notification_artifact_name }}
         mail_username: ${{ vars.MAIL_USERNAME }}
