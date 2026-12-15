@@ -703,7 +703,6 @@ jobs:
     needs:
       - build
       - release
-      - notify_trivy
     runs-on: ubuntu-dind
     steps:
       - name: Check job results
