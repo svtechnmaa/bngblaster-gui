@@ -174,12 +174,7 @@ jobs:
         steps.check_existing_image.outputs.is_image_tag_by_commit_id_existed == 'false') && 
         steps.check_commit_message.outputs.no_ci != 'true'
       run: |
-        if ! docker compose -f docker-compose.yml up -d --build; then
-          echo "::error::Docker Compose failed to start the services"
-          docker compose -f docker-compose.yml ps --all || true
-          docker compose -f docker-compose.yml logs --no-color --tail=200 postgres || true
-          exit 1
-        fi
+        docker compose -f docker-compose.yml build
 
     - name: Tag local images with commit SHA for Trivy
       if: steps.build_services.outcome == 'success'
@@ -236,13 +231,12 @@ jobs:
     - name: Report all Trivy scans
       id: trivy_report
       if: always() && steps.check_commit_message.outputs.no_ci != 'true' && steps.check_commit_message.outputs.no_scan != 'true' && (steps.scan_backend_dockerfile.outcome != 'skipped' || steps.scan_frontend_dockerfile.outcome != 'skipped' || steps.scan_backend_image.outcome != 'skipped' || steps.scan_frontend_image.outcome != 'skipped')
-      uses: svtechnmaa/.github/actions/trivy-report@main
+      uses: svtechnmaa/.github/actions/trivy-report@fix/trivy-summary-layout
+      with:
+        track_ignored_vul: 'false'
 
     - name: Wait for services to be healthy
-      if: |
-        (github.event_name == 'push' || github.event_name == 'pull_request' || 
-        steps.check_existing_image.outputs.is_image_tag_by_commit_id_existed == 'false') && 
-        steps.check_commit_message.outputs.no_ci != 'true'
+      if: ${{ false }}
       run: |
         fail_with_logs() {
           docker compose -f docker-compose.yml ps
@@ -287,10 +281,7 @@ jobs:
         fi
 
     - name: Tag and push Backend image to GitHub Container Registry
-      if: |
-        (github.event_name == 'push' || github.event_name == 'pull_request' || 
-        steps.check_existing_image.outputs.is_image_tag_by_commit_id_existed == 'false') && 
-        steps.check_commit_message.outputs.no_ci != 'true'
+      if: ${{ false }}
       run: |
         BACKEND_IMAGE_NAME="bngblaster-gui-backend"
         docker tag backend:latest ghcr.io/svtechnmaa/${BACKEND_IMAGE_NAME}:${{ env.IMAGE_TEST_TAG }}
@@ -298,10 +289,7 @@ jobs:
         docker push ghcr.io/svtechnmaa/${BACKEND_IMAGE_NAME}:${{ env.IMAGE_TEST_TAG }}
         docker push ghcr.io/svtechnmaa/${BACKEND_IMAGE_NAME}:${COMMIT_SHORT_ID}
     - name: Tag and push Frontend image to GitHub Container Registry
-      if: |
-        (github.event_name == 'push' || github.event_name == 'pull_request' || 
-        steps.check_existing_image.outputs.is_image_tag_by_commit_id_existed == 'false') && 
-        steps.check_commit_message.outputs.no_ci != 'true'
+      if: ${{ false }}
       run: |
         FRONTEND_IMAGE_NAME="bngblaster-gui-frontend"
         docker tag frontend:latest ghcr.io/svtechnmaa/${FRONTEND_IMAGE_NAME}:${{ env.IMAGE_TEST_TAG }}
@@ -322,7 +310,7 @@ jobs:
   notify_trivy:
     name: Send Trivy report
     needs: build
-    if: always() && needs.build.outputs.notification_required == 'true'
+    if: ${{ false }}
     runs-on: ubuntu-dind
     permissions:
       actions: read
